@@ -13,27 +13,33 @@
     --line: #e3e6ec;
     --accent: #2f5bd3;
     --accent-soft: #e9effc;
+    --danger: #b3261e;
+    --ok: #1e7b34;
     --radius: 10px;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
+  html, body { margin: 0; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.5;
   }
+  [hidden] { display: none !important; }
+
   header {
     background: var(--panel);
     border-bottom: 1px solid var(--line);
-    padding: 16px 24px;
+    padding: 14px 24px;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 12px;
     flex-wrap: wrap;
   }
   header h1 { font-size: 1.25rem; margin: 0; }
   header .subtitle { color: var(--muted); font-size: 0.9rem; }
+  header .spacer { flex: 1; }
+  header .who { color: var(--muted); font-size: 0.85rem; }
 
   .layout {
     display: grid;
@@ -107,7 +113,8 @@
   }
   .doc-head h2 { margin: 0; font-size: 1.1rem; }
   .doc-head .meta { color: var(--muted); font-size: 0.85rem; }
-  .actions { display: flex; gap: 8px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
   .btn {
     display: inline-flex;
     align-items: center;
@@ -123,8 +130,12 @@
     cursor: pointer;
   }
   .btn:hover { background: var(--bg); }
+  .btn:disabled { opacity: 0.6; cursor: default; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { color: var(--danger); border-color: #f0c9c6; }
+  .btn.link { border: 0; background: none; color: var(--muted); padding: 7px 8px; }
+  .btn.link:hover { color: var(--text); }
 
   .doc-body { padding: 24px 32px 40px; overflow-x: auto; }
   .doc-body table { border-collapse: collapse; margin: 12px 0; }
@@ -134,7 +145,32 @@
 
   .state { padding: 48px 24px; text-align: center; color: var(--muted); }
   .state strong { color: var(--text); }
-  .error { color: #b3261e; }
+  .error { color: var(--danger); }
+
+  /* Ventanas (login y subir) */
+  dialog {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0;
+    width: min(420px, calc(100vw - 32px));
+    color: var(--text);
+  }
+  dialog::backdrop { background: rgba(20, 24, 33, 0.45); }
+  .dlg-head { padding: 16px 20px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .dlg-body { padding: 16px 20px; display: grid; gap: 12px; }
+  .dlg-foot { padding: 12px 20px 16px; display: flex; justify-content: flex-end; gap: 8px; }
+  label { display: grid; gap: 4px; font-size: 0.9rem; }
+  label .hint { color: var(--muted); font-size: 0.8rem; }
+  input[type="email"], input[type="password"], input[type="text"], input[type="date"], input[type="file"] {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+    width: 100%;
+  }
+  .msg { font-size: 0.85rem; min-height: 1.2em; }
+  .msg.error { color: var(--danger); }
+  .msg.ok { color: var(--ok); }
 
   @media (max-width: 800px) {
     .layout { grid-template-columns: 1fr; padding: 12px; }
@@ -147,7 +183,12 @@
 
 <header>
   <h1 id="site-title">Minutas de reunión semanal</h1>
-  <span class="subtitle" id="site-subtitle">Selecciona una semana para ver su minuta</span>
+  <span class="subtitle">Selecciona una semana para ver su minuta</span>
+  <span class="spacer"></span>
+  <span class="who" id="who" hidden></span>
+  <button class="btn primary" id="btn-upload" type="button" hidden>Subir minuta</button>
+  <button class="btn link" id="btn-logout" type="button" hidden>Cerrar sesión</button>
+  <button class="btn link" id="btn-login" type="button">Administrar</button>
 </header>
 
 <div class="layout">
@@ -160,86 +201,100 @@
   </main>
 </div>
 
+<!-- Login -->
+<dialog id="dlg-login">
+  <form id="form-login" method="dialog">
+    <div class="dlg-head">Entrar como administrador</div>
+    <div class="dlg-body">
+      <label>Correo
+        <input type="email" name="email" required autocomplete="username">
+      </label>
+      <label>Contraseña
+        <input type="password" name="password" required autocomplete="current-password">
+      </label>
+      <div class="msg" id="login-msg"></div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" type="button" data-close>Cancelar</button>
+      <button class="btn primary" type="submit">Entrar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Subir minuta -->
+<dialog id="dlg-upload">
+  <form id="form-upload" method="dialog">
+    <div class="dlg-head">Subir minuta</div>
+    <div class="dlg-body">
+      <label>Fecha de la reunión
+        <input type="date" name="fecha" required>
+      </label>
+      <label>Título <span class="hint">(opcional, ej: "Reunión extraordinaria")</span>
+        <input type="text" name="titulo" maxlength="120">
+      </label>
+      <label>Archivo Word
+        <input type="file" name="archivo" required
+               accept=".docx,.doc,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/pdf">
+        <span class="hint">.docx se muestra en pantalla; .doc y .pdf solo se descargan. Máximo 20 MB.</span>
+      </label>
+      <div class="msg" id="upload-msg"></div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" type="button" data-close>Cancelar</button>
+      <button class="btn primary" type="submit" id="upload-submit">Subir</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
    CONFIGURACIÓN
-   - Normalmente no tienes que tocar nada: si la página está en
-     GitHub Pages (usuario.github.io/repositorio) detecta sola
-     dónde están las minutas.
-   - Si usas otro hosting, deja owner vacío y la página leerá la
-     lista desde minutas/lista.json.
+   La clave "publishable" es pública por diseño: los permisos
+   reales (quién puede subir o borrar) los controla Supabase.
    ============================================================ */
 const CONFIG = {
   title: "Minutas de reunión semanal",
-  folder: "minutas",
-  github: {
-    owner: "",      // ej: "mi-usuario"  (vacío = detectar automáticamente)
-    repo: "",       // ej: "minutas"     (vacío = detectar automáticamente)
-    branch: "main",
-  },
+  supabaseUrl: "https://pmsoxaliaitibxktnvqb.supabase.co",
+  supabaseKey: "sb_publishable_uduNVjZcNrekOJbHF8ol1w_dmjfjdCa",
+  bucket: "minutas",
 };
 
 const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio",
                 "agosto","septiembre","octubre","noviembre","diciembre"];
+const MIME = {
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  doc: "application/msword",
+  pdf: "application/pdf",
+};
 
-const listEl = document.getElementById("list");
-const viewerEl = document.getElementById("viewer");
-const searchEl = document.getElementById("search");
-document.getElementById("site-title").textContent = CONFIG.title;
+const sb = supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey);
+
+const $ = (id) => document.getElementById(id);
+const listEl = $("list");
+const viewerEl = $("viewer");
+const searchEl = $("search");
+$("site-title").textContent = CONFIG.title;
 document.title = CONFIG.title;
 
 let minutes = [];
+let isAdmin = false;
 const htmlCache = new Map();
 
-/* ---------- Obtener la lista de archivos ---------- */
+/* ---------- Utilidades ---------- */
 
-const detectGithubRepo = () => {
-  if (CONFIG.github.owner && CONFIG.github.repo) return CONFIG.github;
-  const host = location.hostname;
-  if (!host.endsWith(".github.io")) return null;
-  const owner = host.replace(".github.io", "");
-  const firstSegment = location.pathname.split("/").filter(Boolean)[0];
-  const repo = firstSegment && !firstSegment.includes(".") ? firstSegment : host;
-  return { owner, repo, branch: CONFIG.github.branch };
-};
+const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const listFromGithub = async ({ owner, repo, branch }) => {
-  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${CONFIG.folder}?ref=${branch}`;
-  const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
-  if (!res.ok) throw new Error(`GitHub respondió ${res.status}`);
-  const items = await res.json();
-  return items.filter((item) => item.type === "file").map((item) => item.name);
-};
-
-const listFromManifest = async () => {
-  const res = await fetch(`${CONFIG.folder}/lista.json`, { cache: "no-store" });
-  if (!res.ok) throw new Error("No se encontró minutas/lista.json");
-  return res.json();
-};
-
-const fetchFileNames = async () => {
-  const gh = detectGithubRepo();
-  if (gh) {
-    try { return await listFromGithub(gh); }
-    catch (err) { console.warn("Lista desde GitHub falló, probando lista.json", err); }
-  }
-  return listFromManifest();
-};
-
-/* ---------- Fechas y semanas ---------- */
-
-const parseDate = (name) => {
-  const m = name.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return null;
-  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return Number.isNaN(date.getTime()) ? null : date;
+const parseDate = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
 };
 
 const mondayOf = (date) => {
   const d = new Date(date);
-  const offset = (d.getDay() + 6) % 7; // lunes = 0
-  d.setDate(d.getDate() - offset);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d;
 };
 
@@ -257,46 +312,51 @@ const weekRange = (date) => {
   const start = mondayOf(date);
   const end = new Date(start);
   end.setDate(start.getDate() + 6);
-  const sameMonth = start.getMonth() === end.getMonth();
-  return sameMonth
+  return start.getMonth() === end.getMonth()
     ? `${start.getDate()} al ${formatDay(end)}`
     : `${formatDay(start)} al ${formatDay(end)}`;
 };
 
-const extraTitle = (name) => {
-  const base = name.replace(/\.[^.]+$/, "");
-  const rest = base.replace(/\d{4}-\d{2}-\d{2}/, "").replace(/^[\s_\-–]+|[\s_\-–]+$/g, "");
-  return rest;
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const toMinute = (name) => {
-  const date = parseDate(name);
-  const ext = (name.split(".").pop() || "").toLowerCase();
-  const id = date ? name.match(/\d{4}-\d{2}-\d{2}/)[0] + (extraTitle(name) ? "-" + extraTitle(name) : "") : name;
+const extOf = (name) => (name.split(".").pop() || "").toLowerCase();
+
+const publicUrl = (path) => sb.storage.from(CONFIG.bucket).getPublicUrl(path).data.publicUrl;
+
+const toMinute = (row) => {
+  const date = parseDate(row.fecha);
   return {
-    name,
-    id: encodeURIComponent(id),
+    ...row,
+    id: `m${row.id}`,
     date,
-    ext,
-    extra: extraTitle(name),
-    url: `${CONFIG.folder}/${encodeURIComponent(name)}`,
-    title: date ? `Semana ${isoWeek(date)} · ${weekRange(date)}` : extraTitle(name) || name,
-    sub: date
-      ? `Reunión del ${formatDay(date)} de ${date.getFullYear()}${extraTitle(name) ? " · " + extraTitle(name) : ""}`
-      : "Sin fecha en el nombre",
-    year: date ? String(date.getFullYear()) : "Sin fecha",
+    ext: extOf(row.archivo),
+    url: publicUrl(row.archivo),
+    downloadName: row.nombre_original || row.archivo,
+    title: `Semana ${isoWeek(date)} · ${weekRange(date)}`,
+    sub: `Reunión del ${formatDay(date)} de ${date.getFullYear()}${row.titulo ? " · " + row.titulo : ""}`,
+    year: String(date.getFullYear()),
   };
 };
 
-/* ---------- Pintar la lista ---------- */
+/* ---------- Lista ---------- */
 
-const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const loadMinutes = async () => {
+  const { data, error } = await sb
+    .from("minutas")
+    .select("id, fecha, titulo, archivo, nombre_original, creado_en")
+    .order("fecha", { ascending: false })
+    .order("creado_en", { ascending: false });
+  if (error) throw error;
+  minutes = data.map(toMinute);
+};
 
 const renderList = () => {
   const q = searchEl.value.trim().toLowerCase();
   const visible = minutes.filter((m) =>
-    !q || `${m.title} ${m.sub} ${m.name}`.toLowerCase().includes(q));
+    !q || `${m.title} ${m.sub}`.toLowerCase().includes(q));
 
   if (!visible.length) {
     listEl.innerHTML = `<div class="state">${minutes.length ? "Sin resultados." : "Aún no hay minutas."}</div>`;
@@ -325,7 +385,13 @@ const markActive = () => {
     b.classList.toggle("active", b.dataset.id === current));
 };
 
-/* ---------- Mostrar una minuta ---------- */
+/* ---------- Ver una minuta ---------- */
+
+const showEmpty = () => {
+  document.title = CONFIG.title;
+  viewerEl.innerHTML = `<div class="state"><strong>Aún no hay minutas.</strong>${
+    isAdmin ? "<br>Usa <strong>Subir minuta</strong> para agregar la primera." : ""}</div>`;
+};
 
 const showMinute = async (m) => {
   document.title = `${m.title} — ${CONFIG.title}`;
@@ -337,12 +403,13 @@ const showMinute = async (m) => {
       </div>
       <div class="actions">
         <button class="btn" id="copy-link" type="button">Copiar link</button>
-        <a class="btn primary" href="${m.url}" download="${escapeHtml(m.name)}">Descargar Word</a>
+        <a class="btn primary" href="${m.url}?download=${encodeURIComponent(m.downloadName)}">Descargar</a>
+        ${isAdmin ? `<button class="btn danger" id="delete-minute" type="button">Eliminar</button>` : ""}
       </div>
     </div>
     <div class="doc-body" id="doc-body"><div class="state">Abriendo documento…</div></div>`;
 
-  document.getElementById("copy-link").addEventListener("click", async (e) => {
+  $("copy-link").addEventListener("click", async (e) => {
     try {
       await navigator.clipboard.writeText(location.href);
       e.target.textContent = "¡Copiado!";
@@ -351,38 +418,160 @@ const showMinute = async (m) => {
     }
     setTimeout(() => { e.target.textContent = "Copiar link"; }, 2000);
   });
+  if (isAdmin) $("delete-minute").addEventListener("click", () => deleteMinute(m));
 
-  const body = document.getElementById("doc-body");
-
+  const body = $("doc-body");
   if (m.ext !== "docx") {
     body.innerHTML = `<div class="state">Este archivo (<strong>.${escapeHtml(m.ext)}</strong>) no se puede previsualizar.<br>Usa <strong>Descargar</strong> para abrirlo.</div>`;
     return;
   }
 
   try {
-    if (!htmlCache.has(m.name)) {
+    if (!htmlCache.has(m.archivo)) {
       const res = await fetch(m.url);
-      if (!res.ok) throw new Error(`No se pudo descargar (${res.status})`);
+      if (!res.ok) throw new Error(`no se pudo descargar (${res.status})`);
       const result = await mammoth.convertToHtml({ arrayBuffer: await res.arrayBuffer() });
-      htmlCache.set(m.name, result.value);
+      htmlCache.set(m.archivo, result.value);
     }
-    if (location.hash.slice(1) !== m.id) return; // el usuario ya cambió de semana
-    body.innerHTML = htmlCache.get(m.name) || `<div class="state">El documento está vacío.</div>`;
+    if (location.hash.slice(1) !== m.id) return; // ya se cambió de semana
+    body.innerHTML = htmlCache.get(m.archivo) || `<div class="state">El documento está vacío.</div>`;
   } catch (err) {
     body.innerHTML = `<div class="state error">No se pudo mostrar la minuta: ${escapeHtml(err.message)}.<br>Puedes descargarla con el botón de arriba.</div>`;
   }
 };
 
 const route = () => {
-  if (!minutes.length) return;
-  const current = location.hash.slice(1);
-  const m = minutes.find((x) => x.id === current);
-  if (!m) {
-    location.replace(`#${minutes[0].id}`);
-    return;
-  }
+  if (!minutes.length) { showEmpty(); return; }
+  const m = minutes.find((x) => x.id === location.hash.slice(1));
+  if (!m) { location.replace(`#${minutes[0].id}`); return; }
   markActive();
   showMinute(m);
+};
+
+const refresh = async (selectId) => {
+  await loadMinutes();
+  renderList();
+  if (selectId && location.hash.slice(1) !== selectId) location.hash = selectId;
+  else route();
+};
+
+/* ---------- Sesión de administrador ---------- */
+
+const updateAuthUi = async (session) => {
+  isAdmin = false;
+  if (session) {
+    const { data } = await sb.from("admins").select("user_id").eq("user_id", session.user.id).maybeSingle();
+    isAdmin = Boolean(data);
+  }
+  $("btn-login").hidden = Boolean(session);
+  $("btn-logout").hidden = !session;
+  $("btn-upload").hidden = !isAdmin;
+  $("who").hidden = !session;
+  $("who").textContent = session
+    ? `${session.user.email}${isAdmin ? "" : " (sin permiso para subir)"}`
+    : "";
+};
+
+document.querySelectorAll("dialog [data-close]").forEach((b) =>
+  b.addEventListener("click", () => b.closest("dialog").close()));
+
+$("btn-login").addEventListener("click", () => {
+  $("login-msg").textContent = "";
+  $("dlg-login").showModal();
+});
+
+$("form-login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const msg = $("login-msg");
+  msg.className = "msg";
+  msg.textContent = "Entrando…";
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: f.email.value.trim(),
+    password: f.password.value,
+  });
+  if (error) {
+    msg.className = "msg error";
+    msg.textContent = "Correo o contraseña incorrectos.";
+    return;
+  }
+  f.reset();
+  $("dlg-login").close();
+  await updateAuthUi(data.session);
+  route();
+});
+
+$("btn-logout").addEventListener("click", async () => {
+  await sb.auth.signOut();
+  await updateAuthUi(null);
+  route();
+});
+
+/* ---------- Subir y eliminar ---------- */
+
+$("btn-upload").addEventListener("click", () => {
+  const f = $("form-upload");
+  f.reset();
+  f.fecha.value = todayIso();
+  $("upload-msg").textContent = "";
+  $("dlg-upload").showModal();
+});
+
+$("form-upload").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const msg = $("upload-msg");
+  const submit = $("upload-submit");
+  const file = f.archivo.files[0];
+  const ext = file ? extOf(file.name) : "";
+
+  msg.className = "msg error";
+  if (!file) { msg.textContent = "Elige un archivo."; return; }
+  if (!MIME[ext]) { msg.textContent = "Solo se aceptan archivos .docx, .doc o .pdf."; return; }
+  if (file.size > 20 * 1024 * 1024) { msg.textContent = "El archivo pesa más de 20 MB."; return; }
+
+  submit.disabled = true;
+  msg.className = "msg";
+  msg.textContent = "Subiendo…";
+
+  const fecha = f.fecha.value;
+  const path = `${fecha}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+
+  const up = await sb.storage.from(CONFIG.bucket).upload(path, file, { contentType: MIME[ext] });
+  if (up.error) {
+    submit.disabled = false;
+    msg.className = "msg error";
+    msg.textContent = `No se pudo subir el archivo: ${up.error.message}`;
+    return;
+  }
+
+  const { data, error } = await sb.from("minutas").insert({
+    fecha,
+    titulo: f.titulo.value.trim() || null,
+    archivo: path,
+    nombre_original: file.name,
+  }).select("id").single();
+
+  submit.disabled = false;
+  if (error) {
+    await sb.storage.from(CONFIG.bucket).remove([path]);
+    msg.className = "msg error";
+    msg.textContent = `No se pudo guardar la minuta: ${error.message}`;
+    return;
+  }
+
+  $("dlg-upload").close();
+  await refresh(`m${data.id}`);
+});
+
+const deleteMinute = async (m) => {
+  if (!confirm(`¿Eliminar la minuta del ${m.sub.replace("Reunión del ", "")}?\nEsta acción no se puede deshacer.`)) return;
+  const { error } = await sb.from("minutas").delete().eq("id", m.id.slice(1));
+  if (error) { alert(`No se pudo eliminar: ${error.message}`); return; }
+  await sb.storage.from(CONFIG.bucket).remove([m.archivo]);
+  htmlCache.delete(m.archivo);
+  history.replaceState(null, "", location.pathname);
+  await refresh();
 };
 
 /* ---------- Inicio ---------- */
@@ -394,38 +583,14 @@ listEl.addEventListener("click", (e) => {
 searchEl.addEventListener("input", renderList);
 window.addEventListener("hashchange", route);
 
-const showLocalFileNotice = () => {
-  listEl.innerHTML = "";
-  viewerEl.innerHTML = `<div class="state">
-    <strong>Esta página no funciona abierta con doble clic.</strong><br><br>
-    Por seguridad, el navegador no deja que una página abierta desde tu computador
-    (<strong>file://</strong>) lea los archivos de la carpeta <strong>${CONFIG.folder}/</strong>.<br><br>
-    Para verla funcionando, publícala en GitHub Pages siguiendo <strong>INSTRUCCIONES.md</strong>
-    y entra por el link <strong>https://…github.io/…</strong>.
-  </div>`;
-};
-
 (async () => {
-  if (location.protocol === "file:") {
-    showLocalFileNotice();
-    return;
-  }
   try {
-    const names = await fetchFileNames();
-    minutes = names
-      .filter((n) => !n.startsWith(".") && /\.(docx|doc|pdf)$/i.test(n))
-      .map(toMinute)
-      .sort((a, b) => (b.date || 0) - (a.date || 0) || a.name.localeCompare(b.name));
-
-    renderList();
-    if (!minutes.length) {
-      viewerEl.innerHTML = `<div class="state"><strong>Aún no hay minutas.</strong><br>Sube un archivo Word a la carpeta <strong>${CONFIG.folder}/</strong> con un nombre como <strong>2026-12-07.docx</strong>.</div>`;
-      return;
-    }
-    route();
+    const { data } = await sb.auth.getSession();
+    await updateAuthUi(data.session);
+    await refresh();
   } catch (err) {
     listEl.innerHTML = "";
-    viewerEl.innerHTML = `<div class="state error">No se pudo cargar la lista de minutas: ${escapeHtml(err.message)}</div>`;
+    viewerEl.innerHTML = `<div class="state error">No se pudieron cargar las minutas: ${escapeHtml(err.message)}</div>`;
   }
 })();
 </script>
