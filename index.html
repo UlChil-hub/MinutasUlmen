@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minutas de reunión semanal</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --text: #1d2330;
+    --muted: #6b7385;
+    --line: #e3e6ec;
+    --accent: #2f5bd3;
+    --accent-soft: #e9effc;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    padding: 16px 24px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 1.25rem; margin: 0; }
+  header .subtitle { color: var(--muted); font-size: 0.9rem; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 20px;
+    padding: 20px 24px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  aside {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px;
+    align-self: start;
+    position: sticky;
+    top: 20px;
+    max-height: calc(100vh - 40px);
+    overflow: auto;
+  }
+  .search {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+    margin-bottom: 10px;
+  }
+  .year {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 14px 6px 6px;
+  }
+  .week-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  .week-btn:hover { background: var(--bg); }
+  .week-btn.active { background: var(--accent-soft); color: var(--accent); }
+  .week-btn .w-title { font-weight: 600; font-size: 0.95rem; }
+  .week-btn .w-sub { font-size: 0.8rem; color: var(--muted); }
+  .week-btn.active .w-sub { color: var(--accent); }
+
+  main {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    min-height: 60vh;
+    overflow: hidden;
+  }
+  .doc-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+  }
+  .doc-head h2 { margin: 0; font-size: 1.1rem; }
+  .doc-head .meta { color: var(--muted); font-size: 0.85rem; }
+  .actions { display: flex; gap: 8px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    text-decoration: none;
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .btn:hover { background: var(--bg); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+
+  .doc-body { padding: 24px 32px 40px; overflow-x: auto; }
+  .doc-body table { border-collapse: collapse; margin: 12px 0; }
+  .doc-body td, .doc-body th { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; }
+  .doc-body img { max-width: 100%; height: auto; }
+  .doc-body h1, .doc-body h2, .doc-body h3 { line-height: 1.25; }
+
+  .state { padding: 48px 24px; text-align: center; color: var(--muted); }
+  .state strong { color: var(--text); }
+  .error { color: #b3261e; }
+
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; padding: 12px; }
+    aside { position: static; max-height: 260px; }
+    .doc-body { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="site-title">Minutas de reunión semanal</h1>
+  <span class="subtitle" id="site-subtitle">Selecciona una semana para ver su minuta</span>
+</header>
+
+<div class="layout">
+  <aside>
+    <input class="search" id="search" type="search" placeholder="Buscar (ej: diciembre, 2026)…">
+    <nav id="list"><div class="state">Cargando minutas…</div></nav>
+  </aside>
+  <main id="viewer">
+    <div class="state">Cargando…</div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script>
+/* ============================================================
+   CONFIGURACIÓN
+   - Normalmente no tienes que tocar nada: si la página está en
+     GitHub Pages (usuario.github.io/repositorio) detecta sola
+     dónde están las minutas.
+   - Si usas otro hosting, deja owner vacío y la página leerá la
+     lista desde minutas/lista.json.
+   ============================================================ */
+const CONFIG = {
+  title: "Minutas de reunión semanal",
+  folder: "minutas",
+  github: {
+    owner: "",      // ej: "mi-usuario"  (vacío = detectar automáticamente)
+    repo: "",       // ej: "minutas"     (vacío = detectar automáticamente)
+    branch: "main",
+  },
+};
+
+const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio",
+                "agosto","septiembre","octubre","noviembre","diciembre"];
+
+const listEl = document.getElementById("list");
+const viewerEl = document.getElementById("viewer");
+const searchEl = document.getElementById("search");
+document.getElementById("site-title").textContent = CONFIG.title;
+document.title = CONFIG.title;
+
+let minutes = [];
+const htmlCache = new Map();
+
+/* ---------- Obtener la lista de archivos ---------- */
+
+const detectGithubRepo = () => {
+  if (CONFIG.github.owner && CONFIG.github.repo) return CONFIG.github;
+  const host = location.hostname;
+  if (!host.endsWith(".github.io")) return null;
+  const owner = host.replace(".github.io", "");
+  const firstSegment = location.pathname.split("/").filter(Boolean)[0];
+  const repo = firstSegment && !firstSegment.includes(".") ? firstSegment : host;
+  return { owner, repo, branch: CONFIG.github.branch };
+};
+
+const listFromGithub = async ({ owner, repo, branch }) => {
+  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${CONFIG.folder}?ref=${branch}`;
+  const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
+  if (!res.ok) throw new Error(`GitHub respondió ${res.status}`);
+  const items = await res.json();
+  return items.filter((item) => item.type === "file").map((item) => item.name);
+};
+
+const listFromManifest = async () => {
+  const res = await fetch(`${CONFIG.folder}/lista.json`, { cache: "no-store" });
+  if (!res.ok) throw new Error("No se encontró minutas/lista.json");
+  return res.json();
+};
+
+const fetchFileNames = async () => {
+  const gh = detectGithubRepo();
+  if (gh) {
+    try { return await listFromGithub(gh); }
+    catch (err) { console.warn("Lista desde GitHub falló, probando lista.json", err); }
+  }
+  return listFromManifest();
+};
+
+/* ---------- Fechas y semanas ---------- */
+
+const parseDate = (name) => {
+  const m = name.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const mondayOf = (date) => {
+  const d = new Date(date);
+  const offset = (d.getDay() + 6) % 7; // lunes = 0
+  d.setDate(d.getDate() - offset);
+  return d;
+};
+
+const isoWeek = (date) => {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+};
+
+const formatDay = (d) => `${d.getDate()} de ${MONTHS[d.getMonth()]}`;
+
+const weekRange = (date) => {
+  const start = mondayOf(date);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  const sameMonth = start.getMonth() === end.getMonth();
+  return sameMonth
+    ? `${start.getDate()} al ${formatDay(end)}`
+    : `${formatDay(start)} al ${formatDay(end)}`;
+};
+
+const extraTitle = (name) => {
+  const base = name.replace(/\.[^.]+$/, "");
+  const rest = base.replace(/\d{4}-\d{2}-\d{2}/, "").replace(/^[\s_\-–]+|[\s_\-–]+$/g, "");
+  return rest;
+};
+
+const toMinute = (name) => {
+  const date = parseDate(name);
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const id = date ? name.match(/\d{4}-\d{2}-\d{2}/)[0] + (extraTitle(name) ? "-" + extraTitle(name) : "") : name;
+  return {
+    name,
+    id: encodeURIComponent(id),
+    date,
+    ext,
+    extra: extraTitle(name),
+    url: `${CONFIG.folder}/${encodeURIComponent(name)}`,
+    title: date ? `Semana ${isoWeek(date)} · ${weekRange(date)}` : extraTitle(name) || name,
+    sub: date
+      ? `Reunión del ${formatDay(date)} de ${date.getFullYear()}${extraTitle(name) ? " · " + extraTitle(name) : ""}`
+      : "Sin fecha en el nombre",
+    year: date ? String(date.getFullYear()) : "Sin fecha",
+  };
+};
+
+/* ---------- Pintar la lista ---------- */
+
+const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const renderList = () => {
+  const q = searchEl.value.trim().toLowerCase();
+  const visible = minutes.filter((m) =>
+    !q || `${m.title} ${m.sub} ${m.name}`.toLowerCase().includes(q));
+
+  if (!visible.length) {
+    listEl.innerHTML = `<div class="state">${minutes.length ? "Sin resultados." : "Aún no hay minutas."}</div>`;
+    return;
+  }
+
+  let html = "";
+  let lastYear = null;
+  for (const m of visible) {
+    if (m.year !== lastYear) {
+      html += `<div class="year">${escapeHtml(m.year)}</div>`;
+      lastYear = m.year;
+    }
+    html += `<button class="week-btn" data-id="${m.id}">
+      <div class="w-title">${escapeHtml(m.title)}</div>
+      <div class="w-sub">${escapeHtml(m.sub)}</div>
+    </button>`;
+  }
+  listEl.innerHTML = html;
+  markActive();
+};
+
+const markActive = () => {
+  const current = location.hash.slice(1);
+  listEl.querySelectorAll(".week-btn").forEach((b) =>
+    b.classList.toggle("active", b.dataset.id === current));
+};
+
+/* ---------- Mostrar una minuta ---------- */
+
+const showMinute = async (m) => {
+  document.title = `${m.title} — ${CONFIG.title}`;
+  viewerEl.innerHTML = `
+    <div class="doc-head">
+      <div>
+        <h2>${escapeHtml(m.title)}</h2>
+        <div class="meta">${escapeHtml(m.sub)}</div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="copy-link" type="button">Copiar link</button>
+        <a class="btn primary" href="${m.url}" download="${escapeHtml(m.name)}">Descargar Word</a>
+      </div>
+    </div>
+    <div class="doc-body" id="doc-body"><div class="state">Abriendo documento…</div></div>`;
+
+  document.getElementById("copy-link").addEventListener("click", async (e) => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      e.target.textContent = "¡Copiado!";
+    } catch {
+      e.target.textContent = "Copia la URL del navegador";
+    }
+    setTimeout(() => { e.target.textContent = "Copiar link"; }, 2000);
+  });
+
+  const body = document.getElementById("doc-body");
+
+  if (m.ext !== "docx") {
+    body.innerHTML = `<div class="state">Este archivo (<strong>.${escapeHtml(m.ext)}</strong>) no se puede previsualizar.<br>Usa <strong>Descargar</strong> para abrirlo.</div>`;
+    return;
+  }
+
+  try {
+    if (!htmlCache.has(m.name)) {
+      const res = await fetch(m.url);
+      if (!res.ok) throw new Error(`No se pudo descargar (${res.status})`);
+      const result = await mammoth.convertToHtml({ arrayBuffer: await res.arrayBuffer() });
+      htmlCache.set(m.name, result.value);
+    }
+    if (location.hash.slice(1) !== m.id) return; // el usuario ya cambió de semana
+    body.innerHTML = htmlCache.get(m.name) || `<div class="state">El documento está vacío.</div>`;
+  } catch (err) {
+    body.innerHTML = `<div class="state error">No se pudo mostrar la minuta: ${escapeHtml(err.message)}.<br>Puedes descargarla con el botón de arriba.</div>`;
+  }
+};
+
+const route = () => {
+  if (!minutes.length) return;
+  const current = location.hash.slice(1);
+  const m = minutes.find((x) => x.id === current);
+  if (!m) {
+    location.replace(`#${minutes[0].id}`);
+    return;
+  }
+  markActive();
+  showMinute(m);
+};
+
+/* ---------- Inicio ---------- */
+
+listEl.addEventListener("click", (e) => {
+  const btn = e.target.closest(".week-btn");
+  if (btn) location.hash = btn.dataset.id;
+});
+searchEl.addEventListener("input", renderList);
+window.addEventListener("hashchange", route);
+
+const showLocalFileNotice = () => {
+  listEl.innerHTML = "";
+  viewerEl.innerHTML = `<div class="state">
+    <strong>Esta página no funciona abierta con doble clic.</strong><br><br>
+    Por seguridad, el navegador no deja que una página abierta desde tu computador
+    (<strong>file://</strong>) lea los archivos de la carpeta <strong>${CONFIG.folder}/</strong>.<br><br>
+    Para verla funcionando, publícala en GitHub Pages siguiendo <strong>INSTRUCCIONES.md</strong>
+    y entra por el link <strong>https://…github.io/…</strong>.
+  </div>`;
+};
+
+(async () => {
+  if (location.protocol === "file:") {
+    showLocalFileNotice();
+    return;
+  }
+  try {
+    const names = await fetchFileNames();
+    minutes = names
+      .filter((n) => !n.startsWith(".") && /\.(docx|doc|pdf)$/i.test(n))
+      .map(toMinute)
+      .sort((a, b) => (b.date || 0) - (a.date || 0) || a.name.localeCompare(b.name));
+
+    renderList();
+    if (!minutes.length) {
+      viewerEl.innerHTML = `<div class="state"><strong>Aún no hay minutas.</strong><br>Sube un archivo Word a la carpeta <strong>${CONFIG.folder}/</strong> con un nombre como <strong>2026-12-07.docx</strong>.</div>`;
+      return;
+    }
+    route();
+  } catch (err) {
+    listEl.innerHTML = "";
+    viewerEl.innerHTML = `<div class="state error">No se pudo cargar la lista de minutas: ${escapeHtml(err.message)}</div>`;
+  }
+})();
+</script>
+</body>
+</html>
